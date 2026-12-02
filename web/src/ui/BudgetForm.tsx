@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Financials, RecurringEntry } from '../domain/config';
 import { centsToDecimal, parseDecimalToCents, type Cents } from '../domain/money';
 import { todayIso } from '../domain/dates';
@@ -18,7 +18,40 @@ function reindex(entries: RecurringEntry[]): RecurringEntry[] {
   return entries.map((e, i) => ({ ...e, index: i, line: 1, label: `Recurring entry ${i + 1}${e.description ? ` "${e.description}"` : ''}` }));
 }
 
-export function BudgetForm({ value, onChange }: { value: Financials; onChange: (next: Financials) => void }) {
+const entryName = (entry: RecurringEntry, index: number) => entry.description || entry.intuitiveName || `Entry ${index + 1}`;
+
+export function BudgetForm({ value, onChange, selectedIndex = null, selectedNonce = 0 }: {
+  value: Financials;
+  onChange: (next: Financials) => void;
+  /** Entry picked in the visual budget: expand it, scroll to it and flash it. */
+  selectedIndex?: number | null;
+  selectedNonce?: number;
+}) {
+  // Collapsed recurring entries, for a quick overview. Everything starts
+  // expanded; collapsing is per entry and only affects the display.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
+  const toggleCollapsed = (index: number) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index); else next.add(index);
+      return next;
+    });
+
+  const handledNonce = useRef(0);
+  useEffect(() => {
+    if (selectedIndex === null || selectedNonce === handledNonce.current) return;
+    handledNonce.current = selectedNonce;
+    setCollapsed((prev) => {
+      if (!prev.has(selectedIndex)) return prev;
+      const next = new Set(prev);
+      next.delete(selectedIndex);
+      return next;
+    });
+    // Wait for the entry to render expanded, then scroll it into view.
+    requestAnimationFrame(() => {
+      document.getElementById(`budget-entry-${selectedIndex}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  }, [selectedIndex, selectedNonce]);
   const patchEntry = (index: number, patch: Partial<RecurringEntry>) =>
     onChange({ ...value, recurring: reindex(value.recurring.map((e, i) => (i === index ? { ...e, ...patch } : e))) });
   const removeEntry = (index: number) => onChange({ ...value, recurring: reindex(value.recurring.filter((_, i) => i !== index)) });
@@ -45,12 +78,41 @@ export function BudgetForm({ value, onChange }: { value: Financials; onChange: (
             <button type="button" className="primary" onClick={addEntry}>Add entry</button>
           </div>
         )}
-        {value.recurring.map((entry, index) => (
-          <section className="budget-entry" key={index} aria-label={`Recurring entry ${index + 1}`}>
+        {value.recurring.length > 1 && (
+          <div className="budget-entries-toolbar">
+            <button type="button" onClick={() => setCollapsed(new Set(value.recurring.map((_, i) => i)))}>Collapse all</button>
+            <button type="button" onClick={() => setCollapsed(new Set())}>Expand all</button>
+          </div>
+        )}
+        {value.recurring.map((entry, index) => {
+          const isCollapsed = collapsed.has(index);
+          const isSelected = selectedIndex === index;
+          return (
+          <section id={`budget-entry-${index}`} className={`budget-entry${isCollapsed ? ' is-collapsed' : ''}${isSelected ? ' is-selected' : ''}`} key={index} aria-label={`Recurring entry ${index + 1}`}>
             <header className="budget-entry-head">
-              <strong>{entry.description || entry.intuitiveName || `Entry ${index + 1}`}</strong>
+              <button
+                type="button"
+                className="budget-entry-toggle"
+                aria-expanded={!isCollapsed}
+                aria-controls={`budget-entry-body-${index}`}
+                onClick={() => toggleCollapsed(index)}
+                title={isCollapsed ? 'Expand entry' : 'Collapse entry'}
+              >
+                <span className="budget-entry-chevron" aria-hidden="true">{isCollapsed ? '›' : '⌄'}</span>
+                <span className="budget-entry-title">
+                  <strong>{entryName(entry, index)}</strong>
+                  {isCollapsed && (
+                    <span className="budget-entry-summary">
+                      {entry.baseCents !== null && entry.baseCents !== undefined ? `${centsToDecimal(entry.baseCents)}/mo` : 'no amount'}
+                      {entry.category ? ` · ${entry.category}` : ''}
+                      {entry.recurrence > 1 ? ` · every ${entry.recurrence} months` : ''}
+                    </span>
+                  )}
+                </span>
+              </button>
               <button type="button" onClick={() => removeEntry(index)} aria-label={`Remove entry ${index + 1}`}>Remove</button>
             </header>
+            {!isCollapsed && <div id={`budget-entry-body-${index}`}>
             <div className="settings-grid">
               <label><span className="setting-label">Description<InfoButton label="Description" text="Text matched against imported bookings (payee name). Leave empty for plan-only entries that are never checked." /></span>
                 <input value={entry.description} placeholder="e.g. Salary, Netflix" onChange={(e) => patchEntry(index, { description: e.target.value })} />
@@ -98,8 +160,10 @@ export function BudgetForm({ value, onChange }: { value: Financials; onChange: (
               ))}
               <button type="button" onClick={() => patchEntry(index, { history: [...entry.history, { from: entry.start ?? todayIso(new Date()), cents: entry.baseCents ?? 0 }] })}>Add price change</button>
             </div>
+            </div>}
           </section>
-        ))}
+          );
+        })}
         {value.recurring.length > 0 && <div className="format-add"><button type="button" onClick={addEntry}>Add entry</button></div>}
       </Card>
 

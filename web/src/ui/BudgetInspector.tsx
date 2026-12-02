@@ -19,7 +19,8 @@ const categoryOf = (line: PlanLine) => line.entry.category || 'General';
 
 export interface BudgetInspectorProps {
   financials: Financials;
-  onSourceLineClick?: (line: number) => void;
+  /** Opens the clicked entry in the recurring-entries form. */
+  onEntryClick?: (entryIndex: number) => void;
 }
 
 /** Most recent month (going backwards from now) with at least one active plan line. */
@@ -34,7 +35,7 @@ function lastPlanMonth(financials: Financials, today: Date): { year: number; mon
   return { year: today.getFullYear(), month: today.getMonth() + 1 };
 }
 
-export function BudgetInspector({ financials, onSourceLineClick }: BudgetInspectorProps) {
+export function BudgetInspector({ financials, onEntryClick }: BudgetInspectorProps) {
   const { settings } = useSession();
   const [today] = useState(() => new Date());
   const { resolved } = useTheme();
@@ -82,9 +83,9 @@ export function BudgetInspector({ financials, onSourceLineClick }: BudgetInspect
     const color = line.monthlyCents < 0 ? categoryColors.get(categoryOf(line)) || palette[0] : incomeColor;
     const note = entry.recurrence === 1 ? 'Monthly' : line.isDue ? `Due (${money(line.priceCents || 0)})` : entry.paymentMonths.length ? `Paid in ${entry.paymentMonths.map((m) => months[m - 1]).join(', ')} (${money(line.priceCents || 0)})` : `Every ${entry.recurrence} months`;
     const purposeNote = entry.purpose ? ` · ${entry.purpose}` : '';
-    return <button type="button" className="bi-row" key={entry.index} onClick={() => onSourceLineClick?.(entry.line)} disabled={!onSourceLineClick || entry.line < 1} title={entry.description}>
+    return <button type="button" className="bi-row" key={entry.index} onClick={() => onEntryClick?.(entry.index)} disabled={!onEntryClick} title={onEntryClick ? `Open "${nameOf(line)}" in recurring entries` : entry.description}>
       <span className="bi-row-left"><span className="bi-row-title">{nameOf(line)}</span><span className="bi-meta"><span className="bi-badge" style={{ color, borderColor: `color-mix(in srgb, ${color} 48%, transparent)`, backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)` }}>{categoryOf(line)}</span><span className={line.isDue && entry.recurrence > 1 ? 'bi-due' : ''}>{note}{purposeNote}</span></span></span>
-      <span className={`bi-amount ${line.monthlyCents < 0 ? 'bi-negative' : 'bi-positive'}`}>{signed(line.monthlyCents)}<small>/mo</small>{onSourceLineClick && <span className="bi-line">L{entry.line}</span>}</span>
+      <span className={`bi-amount ${line.monthlyCents < 0 ? 'bi-negative' : 'bi-positive'}`}>{signed(line.monthlyCents)}<small>/mo</small>{onEntryClick && <span className="bi-line" aria-hidden="true">Edit ›</span>}</span>
     </button>;
   };
   const list = (lines: PlanLine[]) => {

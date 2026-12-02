@@ -65,7 +65,7 @@ export function Overview() {
             <Sparkline snapshot={snapshot} financials={financials} settings={settings} now={now} cur={cur} round={round} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--muted)', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-            <span>Account balance over time</span>
+            <span>Account balance — last 3 months</span>
             <Link to="/insights" style={{ color: 'var(--pos)', fontWeight: 600, textDecoration: 'none' }}>Explore trend →</Link>
           </div>
         </section>
@@ -99,10 +99,10 @@ export function Overview() {
   );
 }
 
-/** 6-month balance sparkline (same totals math as Insights, last 6 data months). */
+/** 3-month balance sparkline (same totals math as Insights, last 3 data months). */
 function Sparkline({ snapshot, financials, settings, now, cur, round }: { snapshot: import('../domain/snapshot').Snapshot; financials: import('../domain/config').Financials; settings: import('../domain/config').Settings; now: Date; cur: string; round?: boolean }) {
   const pts = useMemo(() => {
-    const months = dataMonths(snapshot, financials, now).slice(-6);
+    const months = dataMonths(snapshot, financials, now).slice(-3);
     return months.map((m) => totalMoney(settings, financials, snapshot.transactions, asOfForMonth(m, settings, now)).totalCents);
   }, [snapshot, financials, settings, now]);
   if (pts.length < 2) return null;
@@ -118,7 +118,7 @@ function Sparkline({ snapshot, financials, settings, now, cur, round }: { snapsh
   const line = coords.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   const last = coords[coords.length - 1];
   return (
-    <svg width={150} height={50} viewBox={`0 0 ${W} ${H}`} aria-label="6 month balance sparkline" role="img">
+    <svg width={150} height={50} viewBox={`0 0 ${W} ${H}`} aria-label="Balance over the last 3 months" role="img">
       <defs><linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#84e116" stopOpacity="0.35" /><stop offset="100%" stopColor="#84e116" stopOpacity="0" /></linearGradient></defs>
       <path d={`${line} L${last.x},${H} L${coords[0].x},${H} Z`} fill="url(#sparkGrad)" />
       <path d={line} fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--accent)' }} />

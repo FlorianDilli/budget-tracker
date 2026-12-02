@@ -1,18 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement, forwardRef, useImperativeHandle, useState } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { parseFinancials, serializeFinancials } from '../src/domain/config';
+import { parseFinancials } from '../src/domain/config';
 
-const mocks = vi.hoisted(() => ({ session: {} as Record<string, unknown>, jump: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: {} as Record<string, unknown> }));
 vi.mock('../src/state/session', () => ({ useSession: () => mocks.session }));
-vi.mock('../src/ui/TomlEditor', () => ({
-  TomlEditor: forwardRef(function MockEditor(props: { value: string; onChange: (value: string) => void; ariaLabel: string }, ref) {
-    useImperativeHandle(ref, () => ({ jumpToLine: mocks.jump, undo: vi.fn(), redo: vi.fn(), search: vi.fn() }));
-    return createElement('textarea', { value: props.value, 'aria-label': props.ariaLabel, onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => props.onChange(event.target.value) });
-  }),
-}));
 import { BudgetPage } from '../src/ui/BudgetPage';
 import { TopbarHostContext } from '../src/ui/common';
 
@@ -20,7 +14,6 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const saved = '[[recurring_transactions]]\ndescription = "Saved rent"\namount = -100\n';
 const draft = '# draft\n[[recurring_transactions]]\ndescription = "Draft salary"\namount = 250\n';
-const invalid = '[[recurring_transactions]]\ndescription = "Broken"\n';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -79,13 +72,13 @@ async function typeInto(el: HTMLInputElement, value: string) {
 }
 
 beforeEach(() => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   saveFinancials = vi.fn();
   setDraft = vi.fn();
-  mocks.jump.mockReset();
 });
 
 afterEach(async () => {
@@ -93,24 +86,75 @@ afterEach(async () => {
   container.remove();
 });
 
-describe('budget form (fields instead of TOML)', () => {
-  it('renders saved entries as designed input fields', async () => {
+describe('budget views (entries / split / visual, no TOML)', () => {
+  it('defaults to recurring entries only, without the visual budget or any TOML tab', async () => {
     await render();
-    expect(button('Form').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Recurring entries').getAttribute('aria-pressed')).toBe('true');
     expect(input('Description').value).toBe('Saved rent');
     expect(input('Purpose (Verwendungszweck)')).not.toBeNull();
     expect(input('Amount').value).toBe('-100.00');
-    expect(container.querySelector('.budget-inspector')?.textContent).toContain('Saved rent');
     expect(container.querySelector('.studio-form')).not.toBeNull();
+    expect(container.querySelector('.budget-inspector')).toBeNull();
+    expect(container.textContent).not.toContain('TOML');
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'TOML')).toBe(false);
   });
 
-  it('edits a field and autosaves the serialized TOML without a manual save button', async () => {
+  it('split view shows entries and visual budget side by side; visual shows only the inspector', async () => {
+    await render();
+    await click(button('Split view'));
+    expect(container.querySelector('.studio-form')).not.toBeNull();
+    expect(container.querySelector('.budget-inspector')?.textContent).toContain('Saved rent');
+
+    await click(button('Visual Budget'));
+    expect(container.querySelector('.studio-form')).toBeNull();
+    expect(container.querySelector('.budget-inspector')?.textContent).toContain('Saved rent');
+  });
+
+  it('clicking an entry in the visual budget opens that entry in the form', async () => {
+    await render(draft);
+    await click(button('Visual Budget'));
+    expect(container.querySelector('.studio-form')).toBeNull();
+    await click(container.querySelector<HTMLButtonElement>('.bi-row')!);
+    expect(button('Recurring entries').getAttribute('aria-pressed')).toBe('true');
+    expect(input('Description').value).toBe('Draft salary');
+    expect(container.querySelector('.budget-entry.is-selected')).not.toBeNull();
+    expect(container.querySelector('.budget-entry.is-selected')?.textContent).toContain('Draft salary');
+  });
+
+  it('recurring entries collapse and expand for a quick overview', async () => {
+    await render();
+    await click(button('Add entry'));
+    expect(container.querySelectorAll('.budget-entry')).toHaveLength(2);
+    // Initially expanded: both field groups are rendered.
+    expect(container.querySelectorAll('.budget-entry')).toHaveLength(2);
+
+    // Collapse the first entry via its toggle (aria-expanded).
+    const toggles = container.querySelectorAll<HTMLButtonElement>('.budget-entry-toggle');
+    expect(toggles[0].getAttribute('aria-expanded')).toBe('true');
+    await click(toggles[0]);
+    expect(toggles[0].getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.budget-entry.is-collapsed')).not.toBeNull();
+    // Collapsed: its Amount field is no longer rendered, summary is visible.
+    expect(container.querySelectorAll('.budget-entry')[0].querySelectorAll('input')).toHaveLength(0);
+    expect(container.querySelector('.budget-entry-summary')?.textContent).toContain('/mo');
+
+    // Expand again.
+    await click(container.querySelectorAll<HTMLButtonElement>('.budget-entry-toggle')[0]);
+    expect(container.querySelector('.budget-entry.is-collapsed')).toBeNull();
+
+    // Collapse all / expand all.
+    await click(button('Collapse all'));
+    expect(container.querySelectorAll('.budget-entry.is-collapsed')).toHaveLength(2);
+    await click(button('Expand all'));
+    expect(container.querySelectorAll('.budget-entry.is-collapsed')).toHaveLength(0);
+  });
+
+  it('edits a field and autosaves without a manual save button', async () => {
     vi.useFakeTimers();
     try {
       await render();
       await typeInto(input('Description'), 'New salary');
       expect(setDraft).toHaveBeenCalledWith('financials', expect.stringContaining('description = "New salary"'));
-      expect(container.querySelector('.budget-inspector')?.textContent).toContain('New salary');
       expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Save')).toBe(false);
       await act(async () => { vi.advanceTimersByTime(800); });
       expect(saveFinancials).toHaveBeenCalled();
@@ -125,51 +169,13 @@ describe('budget form (fields instead of TOML)', () => {
     await render();
     await click(button('Add entry'));
     expect(container.querySelectorAll('.budget-entry')).toHaveLength(2);
-    await click(button('Remove')),
-      expect(container.querySelectorAll('.budget-entry')).toHaveLength(1);
-  });
-
-  it('imports an old TOML file straight into the form fields', async () => {
-    await render();
-    const toml = '[[recurring_transactions]]\ndescription = "Old rent"\npurpose = "Monthly rent"\namount = -850\nrecurrence_months = 1\n';
-    const fileInput = container.querySelector<HTMLInputElement>('input[aria-label="Import old TOML file"]')!;
-    const file = new File([toml], 'financials.toml', { type: 'text/plain' });
-    Object.defineProperty(file, 'text', { value: async () => toml });
-    Object.defineProperty(fileInput, 'files', { value: [file] });
-    await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(input('Description').value).toBe('Old rent');
-    expect(input('Purpose (Verwendungszweck)').value).toBe('Monthly rent');
-    expect(input('Amount').value).toBe('-850.00');
-    expect(container.textContent).toContain('Imported financials.toml');
-    // And the serialized draft round-trips back to the same values.
-    expect(describe(serializeFinancials(parsed(toml)))).toBe('Old rent');
-    function describe(_t: string) { return parsed(_t).recurring[0].description; }
-  });
-
-  it('rejects an invalid TOML import without changing the fields', async () => {
-    await render();
-    const bad = '[[recurring_transactions]]\ndescription = "Broken"\n';
-    const fileInput = container.querySelector<HTMLInputElement>('input[aria-label="Import old TOML file"]')!;
-    const file = new File([bad], 'bad.toml', { type: 'text/plain' });
-    Object.defineProperty(file, 'text', { value: async () => bad });
-    Object.defineProperty(fileInput, 'files', { value: [file] });
-    await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container.querySelector('[role=status]')?.textContent).toContain('Could not import "bad.toml"');
-    expect(input('Description').value).toBe('Saved rent');
-  });
-
-  it('keeps the TOML tab as an advanced escape hatch and jumps from the visual budget', async () => {
-    await render(draft);
-    await click(button('Visual Budget'));
-    expect(container.querySelector<HTMLElement>('.studio-form')).toBeNull();
-    await click(container.querySelector<HTMLButtonElement>('.bi-row')!);
-    expect(button('TOML').getAttribute('aria-pressed')).toBe('true');
-    expect(mocks.jump).toHaveBeenCalledWith(2);
-    expect(container.querySelector('.studio-editor-actions')?.textContent).toBe('ClearCopyUndoRedoSearch');
+    await click(button('Remove'));
+    expect(container.querySelectorAll('.budget-entry')).toHaveLength(1);
   });
 
   it('applies round_amounts and no-space-currency format in the visual budget', async () => {
     await render(draft, false, { roundAmounts: true });
+    await click(button('Visual Budget'));
     expect(container.querySelector('.budget-inspector')?.textContent).toContain('+250USD');
   });
 

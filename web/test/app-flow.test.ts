@@ -163,8 +163,11 @@ describe('app security and navigation flow', () => {
 
     const budget = Array.from(container.querySelectorAll('nav[aria-label=Main] a')).find((a) => a.textContent?.includes('Budget'))!;
     await click(budget);
-    expect(container.querySelector('.topbar-left .title-control select[aria-label="Year"]')).not.toBeNull();
+    // Default budget view is the recurring entries only (no visual inspector).
+    expect(container.querySelector('.topbar-left .title-control select[aria-label="Year"]')).toBeNull();
     expect(container.querySelector('.topbar-controls [aria-label="Budget view"]')).not.toBeNull();
+    await click(button('Visual Budget'));
+    expect(container.querySelector('.topbar-left .title-control select[aria-label="Year"]')).not.toBeNull();
 
     const transactions = Array.from(container.querySelectorAll('nav[aria-label=Main] a')).find((a) => a.textContent?.includes('Transactions'));
     expect(transactions).toBeDefined();

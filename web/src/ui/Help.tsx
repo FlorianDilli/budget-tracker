@@ -13,16 +13,7 @@ export function Help() {
       <section className="card" aria-labelledby="help-step1">
         <div className="card-title-text" id="help-step1">Step 1: Plan your budget</div>
         <p>Add recurring entries in <strong>Budget</strong> with the designed input fields (no TOML needed). The monthly planned total is always just the sum of these entries — individual bookings never change it. Use <code>description</code> only for entries you want checked; leave it empty for plan-only entries. The optional <code>purpose</code> (Verwendungszweck) field is finer than the description: when the same person has several transactions, only bookings containing that purpose match the entry. The <code>category</code> field is only a grouping label inside the budget, not a transaction category.</p>
-        <p>Already have an old <code>financials.toml</code>? Use <strong>Import old TOML file</strong> on the Budget page (or drop the file there) — it is parsed and written directly into the form fields. The raw TOML stays available under the <strong>TOML</strong> tab for power users.</p>
-        <pre>{`description = "Salary"        # verifiable: checked against bookings
-purpose = "Monthly salary"  # optional: finer than description
-amount = 2500.00
-recurrence_months = 1
-
-# plan-only: never checked, never alerted
-description = ""            # leave empty
-amount = -300.00            # e.g. your household share
-category = "Household"`}</pre>
+        <p>On the Budget page you can switch between <strong>Recurring entries</strong> (only the input fields), <strong>Split view</strong> (fields and visual budget side by side) and <strong>Visual Budget</strong> (only the visual overview). Clicking an entry in the visual budget opens that entry in the form. Entries can be collapsed for a quicker overview.</p>
       </section>
 
       <section className="card" aria-labelledby="help-step2">

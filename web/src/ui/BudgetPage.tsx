@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseFinancials, serializeFinancials, type Financials } from '../domain/config';
 import { SAMPLE_FINANCIALS } from '../domain/sample';
 import { useSession, type SaveResult } from '../state/session';
 import { BudgetInspector } from './BudgetInspector';
 import { BudgetForm } from './BudgetForm';
-import { TomlEditor, type TomlEditorHandle } from './TomlEditor';
 import { SectionTabs, useSectionParam, type SectionItem } from './SectionTabs';
 import { PageHeader, PreviewNotice } from './common';
 import './budget-studio.css';
 
-type View = 'form' | 'budget' | 'toml';
-const VIEWS = ['form', 'budget', 'toml'] as const;
+// The three budget views: only the recurring entries, both side by side
+// (split view), or only the visual budget. There is no TOML view any more —
+// the form fields are the only way to edit the budget.
+type View = 'entries' | 'split' | 'visual';
+const VIEWS = ['entries', 'split', 'visual'] as const;
+// Old URLs used ?view=form|budget|toml; normalize those onto the new views.
+const LEGACY_VIEWS: Record<string, View> = { form: 'entries', budget: 'visual', toml: 'entries' };
 const VIEW_ITEMS = [
-  { id: 'form', label: 'Form' },
-  { id: 'budget', label: 'Visual Budget' },
-  { id: 'toml', label: 'TOML' },
+  { id: 'entries', label: 'Recurring entries' },
+  { id: 'split', label: 'Split view' },
+  { id: 'visual', label: 'Visual Budget' },
 ] as const satisfies readonly SectionItem<View>[];
 
 function readFinancials(text: string, fallback: Financials): Financials {
@@ -25,22 +29,19 @@ function readFinancials(text: string, fallback: Financials): Financials {
 export function BudgetPage() {
   const session = useSession();
   const { snapshot, financials, drafts, isSample } = session;
-  const [view, setView] = useSectionParam<View>('view', VIEWS, 'form');
+  const [rawView, setView] = useSectionParam<View>('view', VIEWS, 'entries');
+  const view: View = LEGACY_VIEWS[rawView as string] ?? rawView;
   const [notice, setNotice] = useState('');
-  const [legacyDraft] = useState(() => {
-    try { return localStorage.getItem('moonli_toml_content'); } catch { return null; }
-  });
-  const [jump, setJump] = useState<{ line: number } | null>(null);
-  const editor = useRef<TomlEditorHandle>(null);
+  // Entry chosen from the visual budget: it is opened (expanded and
+  // highlighted) in the recurring-entries form instead of a TOML line.
+  const [selectedEntry, setSelectedEntry] = useState<{ index: number; nonce: number } | null>(null);
   const draft = drafts.financials ?? (isSample ? SAMPLE_FINANCIALS : snapshot?.financialsToml ?? '');
   const parsed = useMemo(() => parseFinancials(draft), [draft]);
-  const issue = parsed.ok ? null : parsed.issues[0];
   const saveFinancialsRef = useRef(session.saveFinancials);
   saveFinancialsRef.current = session.saveFinancials;
 
-  // The form is edited as structured fields; the TOML text is its storage
-  // representation (serializeFinancials). Editing either side re-syncs the
-  // other through the session draft.
+  // The form is edited as structured fields; the TOML text is only the
+  // internal storage representation (serializeFinancials) behind the fields.
   const [form, setForm] = useState<Financials>(() => readFinancials(draft, financials));
   const pushed = useRef(draft);
   const initialText = useRef(serializeFinancials(readFinancials(draft, financials)));
@@ -57,10 +58,7 @@ export function BudgetPage() {
   const savedText = serializeFinancials(readFinancials(snapshot?.financialsToml ?? '', financials));
   const valid = parseFinancials(text).ok;
   const dirty = text !== initialText.current && text !== savedText;
-  const display: Financials = valid && view !== 'toml' ? form : parsed.ok ? parsed.value : financials;
-
-  useEffect(() => { if (jump && view === 'toml') editor.current?.jumpToLine(jump.line); }, [jump, view]);
-  if (!snapshot) return null;
+  const display: Financials = valid ? form : parsed.ok ? parsed.value : financials;
 
   // Autosave: no manual Save button. Debounced so typing does not spam writes.
   useEffect(() => {
@@ -78,6 +76,8 @@ export function BudgetPage() {
     return () => window.clearTimeout(timer);
   }, [text, dirty, valid]);
 
+  if (!snapshot) return null;
+
   const updateForm = (next: Financials) => {
     setForm(next);
     setNotice('');
@@ -88,76 +88,37 @@ export function BudgetPage() {
     }
   };
 
-  // Import an old financials.toml file: parse it and write the result
-  // directly into the new form fields (via the serialized draft).
-  const importTomlText = (tomlText: string, filename: string) => {
-    const result = parseFinancials(tomlText);
-    if (!result.ok) {
-      setNotice(`Could not import "${filename}": ${result.issues[0]?.message ?? 'invalid TOML'}`);
-      return;
-    }
-    updateForm(result.value);
-    setView('form');
-    setNotice(`Imported ${filename}: ${result.value.recurring.length} recurring entr${result.value.recurring.length === 1 ? 'y' : 'ies'} and ${result.value.cash.length} cash entr${result.value.cash.length === 1 ? 'y' : 'ies'} written into the form fields.`);
-  };
-  const load = async (file: File) => {
-    try {
-      importTomlText(await file.text(), file.name);
-    } catch {
-      setNotice('Could not read the file.');
-    }
-  };
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    const file = event.dataTransfer.files?.[0];
-    if (file) void load(file);
-  };
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (file) void load(file);
+  const openEntry = (index: number) => {
+    setSelectedEntry((prev) => ({ index, nonce: (prev?.nonce ?? 0) + 1 }));
+    // From the visual-only view, go to the entries; in split view stay put.
+    if (view === 'visual') setView('entries');
   };
 
-  return <div className={`page budget-page${view === 'toml' ? ' is-editor' : ''}${view === 'budget' ? ' is-budget' : ''}`}>
+  return <div className={`page budget-page budget-page--${view}`}>
     <PageHeader title="Budget">
       <SectionTabs items={VIEW_ITEMS} value={view} onChange={setView} label="Budget view" />
     </PageHeader>
     <PreviewNotice isSample={isSample} />
     {notice && <p className="muted small" role="status">{notice}</p>}
-    <section className={`budget-studio${view === 'budget' ? ' is-budget' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} aria-label="Budget studio">
-      {view !== 'budget' && (
-        <div className="studio-budget-actions">
-          <label className="import-toml">
-            <span>Import old TOML file</span>
-            <input type="file" accept=".toml,text/plain" onChange={onFile} aria-label="Import old TOML file" />
-          </label>
-          <span className="muted small">Imports a previous financials.toml and fills the form fields. Or drop it anywhere on this page.</span>
-        </div>
-      )}
-      {(!parsed.ok || legacyDraft !== null) && <div className="studio-status" role="status">{!parsed.ok && 'Invalid draft. Showing the saved budget.'}<span className="studio-status-actions">{legacyDraft !== null && <button type="button" onClick={() => { if (window.confirm('Replace this draft with the previous standalone Budget draft? It remains stored separately in plaintext until you remove it from browser storage.')) { session.setDraft('financials', legacyDraft); setView('toml'); setNotice('Previous standalone draft loaded; it will be saved automatically.'); } }}>Recover old draft</button>}</span></div>}
+    {!parsed.ok && <div className="studio-status" role="status">Invalid draft. Showing the saved budget.</div>}
+    <section className={`budget-studio budget-studio--${view}`} aria-label="Budget studio">
       <div className={`studio-panels studio-${view}`}>
-        {view === 'toml' && (
-          <div className="studio-editor">
-            <div className="studio-editor-actions" role="group" aria-label="Editor actions">
-              <button type="button" onClick={() => session.setDraft('financials', '')}>Clear</button>
-              <button type="button" onClick={() => void navigator.clipboard?.writeText(draft)}>Copy</button>
-              <button type="button" onClick={() => editor.current?.undo()}>Undo</button>
-              <button type="button" onClick={() => editor.current?.redo()}>Redo</button>
-              <button type="button" onClick={() => editor.current?.search()}>Search</button>
-            </div>
-            <TomlEditor ref={editor} value={draft} onChange={(text) => { session.setDraft('financials', text); setNotice(''); }} ariaLabel="financials.toml editor" />
-            {issue && <div className="error-banner" role="alert"><span>{issue.line ? `Line ${issue.line}: ` : ''}{issue.message}</span>{issue.line > 0 && <button type="button" onClick={() => editor.current?.jumpToLine(issue.line)}>Jump to line</button>}</div>}
-          </div>
-        )}
-        {view === 'form' && (
+        {view !== 'visual' && (
           <div className="studio-form">
-            <BudgetForm value={form} onChange={updateForm} />
+            <BudgetForm
+              value={form}
+              onChange={updateForm}
+              selectedIndex={selectedEntry?.index ?? null}
+              selectedNonce={selectedEntry?.nonce ?? 0}
+            />
             {!formParsed.ok && <div className="error-banner" role="alert"><span>{formParsed.issues[0]?.message}</span></div>}
           </div>
         )}
-        <div className="studio-inspector" hidden={view === 'toml'}>
-          <BudgetInspector financials={display} onSourceLineClick={parsed.ok ? (line) => { setView('toml'); setJump({ line }); } : undefined} />
-        </div>
+        {view !== 'entries' && (
+          <div className="studio-inspector">
+            <BudgetInspector financials={display} onEntryClick={openEntry} />
+          </div>
+        )}
       </div>
     </section>
   </div>;
