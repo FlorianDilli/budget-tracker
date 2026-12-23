@@ -1,46 +1,40 @@
 # Budget Tracker
 
-Local-first personal budget tracker with encrypted browser storage, CSV imports, visual budget planning, and spending insights.
+Your recurring income and payments in one picture. No bank statements, no account, no server: the budget stays in your browser, and a file takes it to another device.
 
-Budget Tracker is a browser app for importing bank transactions, maintaining a monthly budget, and reviewing spending over time. It is designed to keep financial data on your device rather than sending it to an application server.
+## How it works
 
-## Features
+- **The flow is the list.** Every ribbon of the diagram ends in an entry. Click it to edit, and watch the diagram follow while you type.
+- **An entry is a name, an amount and a rhythm.** For a yearly or quarterly payment, tap one month and the rest follows. Common names suggest a category and rhythm by themselves.
+- **Two ways to count.** *Spread evenly* counts a yearly 240 as 20 a month. *As paid* counts it in full, in the month you pay it.
+- **Prices change.** Edit an amount and choose whether it is new from this month or a correction. Past months keep their old price.
+- **Files.** *Save file* downloads a `.budget` file, with a password if you like. *Open file* continues on another device.
 
-- Review available-to-spend totals, monthly budget, spending, alerts, and account totals.
-- Import CSV transactions with configurable column and number formats, preview, and duplicate detection.
-- Edit recurring budget entries in designed form fields (with an importer for old `financials.toml` files) and inspect them in a visual monthly budget. Budget entries and CSV imports support an optional purpose (Verwendungszweck) to separate same-payee transactions.
-- Browse transaction matches and spending insights across months.
-- Export and restore password-protected `.budget` backups.
-- Install the app as a PWA and use its cached app shell offline after the first load.
+Files and data of the previous Budget Tracker open as well: encrypted `.budget` backups, `financials.toml`, and the data it left in the browser when both run on the same address. Bank transactions, import formats and cash balances are left out.
 
-## Privacy And Backups
-
-The app stores its encrypted data in this browser's IndexedDB. A password-derived Argon2id key protects it with AES-GCM encryption; the app does not send financial data to a backend. Export backups regularly because browser data can be cleared or lost; a `.budget` file can be imported into another browser profile with its password. There is no password recovery: if you forget the password, the encrypted data cannot be unlocked.
-
-## Run Locally
-
-Requires Node.js 22 and npm.
+## Run it
 
 ```sh
-cd web
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. To run the checks and create a production build:
+`/api/health` and `src/db` only serve the hosted preview. The app itself never calls them.
+
+## Publish on GitHub Pages
+
+Push to `main` with **Settings → Pages → Source** set to *GitHub Actions*. The workflow in `.github/workflows/pages.yml` builds plain static files. To build them yourself:
 
 ```sh
-npm test
-npm run build
+STATIC_EXPORT=true NEXT_PUBLIC_BASE_PATH=/budget-tracker npm run build   # result in out/
 ```
 
-Run these commands from the `web/` directory. The production build is written to `web/dist/`.
+## Where things are
 
-## Project Layout
-
-- `web/src/domain/` contains budget calculations, CSV and TOML parsing, and date and money utilities.
-- `web/src/crypto/` and `web/src/storage/` contain encrypted backup and browser-storage code.
-- `web/src/ui/` contains the app screens and budget editor.
-- `docs/` contains implementation notes and UI conventions.
-
-GitHub Actions runs the web tests and production build for pushes and pull requests, and deploys the app to GitHub Pages from the configured deployment branch.
+| Path | Content |
+| --- | --- |
+| `src/lib/budget.ts` | Data model and all calculations |
+| `src/lib/draft.ts` | What the entry form does to a budget |
+| `src/lib/flow-layout.ts` | Geometry of the diagram |
+| `src/lib/file/` | File format, encryption, conversion of old files |
+| `src/components/` | The page |

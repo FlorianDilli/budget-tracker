@@ -1,22 +1,11 @@
-# Personal financial data (public repository: never commit)
-userdata/
-statements/
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+
+# Personal budgets: never commit
 *.budget
-*.salt
-*.csv
-settings.toml
 financials.toml
-!web/test/fixtures/**
-
-# Python
-__pycache__/
-*.pyc
-
-# Web app
-web/node_modules/
-web/dist/
-
-# Editor / OS
-.DS_Store
-.kilo/kilo.json
-.kilo/node_modules/
+settings.toml

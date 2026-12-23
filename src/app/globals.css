@@ -1,0 +1,286 @@
+@import "tailwindcss";
+@import "@fontsource-variable/onest";
+
+/*
+ * Colour roles
+ *   ink / soft / faint : text, in three strengths
+ *   line, field, panel : hairlines, input fills, the side panel
+ *   keep (lime)        : money that is left over. Used for nothing else.
+ *   short (red)        : money that is missing, and errors
+ *   income (green)     : money coming in
+ *   c0-c9, other       : categories
+ */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --panel: #f3f6f4;
+  --field: #ffffff;
+  --hover: #edf2ef;
+  --line: #dde5e1;
+  --edge: #b9c6c0;
+  --ink: #14211b;
+  --soft: #52625a;
+  --faint: #6c7b74;
+  --keep: #b9fe67;
+  --keep-ink: #14211b;
+  --short: #c93a25;
+  --short-soft: #fbe6e2;
+  --income: #2f8f68;
+  --track: #cbd6d0;
+  --ribbon: 0.3;
+  --ribbon-strong: 0.62;
+  --c0: #3f7fe0;
+  --c1: #ef7f3c;
+  --c2: #8463d8;
+  --c3: #17a2a2;
+  --c4: #dda216;
+  --c5: #d8578f;
+  --c6: #55b2e2;
+  --c7: #98694a;
+  --c8: #8d3f7e;
+  --c9: #5b6fa8;
+  --other: #8d9b95;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161b19;
+  --panel: #1d2421;
+  --field: #161b19;
+  --hover: #26302c;
+  --line: #2d3834;
+  --edge: #4b5a54;
+  --ink: #eaf1ed;
+  --soft: #a9b8b1;
+  --faint: #8b9b94;
+  --keep: #b9fe67;
+  --keep-ink: #14211b;
+  --short: #ff8a75;
+  --short-soft: #3b211c;
+  --income: #55bd91;
+  --track: #3e4b46;
+  --ribbon: 0.36;
+  --ribbon-strong: 0.7;
+  --c0: #6a9ff0;
+  --c1: #f49a62;
+  --c2: #a68bea;
+  --c3: #3dbdbd;
+  --c4: #e8b84a;
+  --c5: #e67fab;
+  --c6: #7bc6ee;
+  --c7: #bd8f70;
+  --c8: #bd74ae;
+  --c9: #8a9cd0;
+  --other: #93a29b;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-keep: var(--keep);
+  --color-keep-ink: var(--keep-ink);
+  --color-short: var(--short);
+  --color-short-soft: var(--short-soft);
+  --color-income: var(--income);
+  --color-track: var(--track);
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* 16px on phones, otherwise iOS zooms into the field. */
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.5rem;
+    background: var(--field);
+    color: var(--ink);
+    padding: 0 0.75rem;
+    font-size: 1rem;
+  }
+
+  .field::placeholder {
+    color: var(--faint);
+  }
+
+  .field:focus-visible {
+    outline-offset: -1px;
+  }
+
+  .field[aria-invalid="true"] {
+    border-color: var(--short);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--edge);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 120ms;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .btn:disabled {
+    opacity: 0.55;
+  }
+
+  .btn-solid {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
+  }
+
+  .btn-solid:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 85%, var(--bg));
+  }
+
+  .btn-quiet {
+    border-color: transparent;
+  }
+
+  .btn-icon {
+    width: 2.5rem;
+    padding: 0;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--field);
+    font-size: 0.875rem;
+    transition: border-color 120ms;
+  }
+
+  .chip:hover {
+    border-color: var(--edge);
+  }
+
+  .chip[aria-pressed="true"],
+  .chip[aria-checked="true"] {
+    border-color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
+    font-weight: 500;
+  }
+
+  .link {
+    text-decoration: underline;
+    text-decoration-color: var(--edge);
+    text-underline-offset: 0.2em;
+  }
+
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Dialogs: a sheet from the bottom on phones, a panel in the middle on larger screens. */
+dialog.sheet {
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  border-radius: 1rem 1rem 0 0;
+  background: var(--panel);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+dialog.sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+dialog.sheet::backdrop {
+  background: rgb(10 18 14 / 0.45);
+}
+
+@media (min-width: 640px) {
+  dialog.sheet {
+    margin: auto;
+    max-width: 27rem;
+    max-height: min(92dvh, 52rem);
+    border-radius: 1rem;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
